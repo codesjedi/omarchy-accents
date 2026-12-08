@@ -1,32 +1,53 @@
 #!/bin/bash
-# Insert an accented character into the currently focused Wayland/XWayland window
-# without polluting Omarchy's clipboard history, and restore prior plain-text clipboard.
+# Replace the previously typed base character (or insert without deleting when --keep-base is passed)
+# using wl-copy --sensitive + Omarchy's o.universal_paste, restoring prior plain-text clipboard.
 set -eu
+
+keep_base=0
+if [[ "${1:-}" == "--keep-base" ]]; then
+  keep_base=1
+  shift
+fi
 
 char="${1:-}"
 [[ -n "$char" ]] || exit 0
 
-lock_file="${XDG_RUNTIME_DIR:-/tmp}/omarchy-accents-insert.lock"
-exec 9>"$lock_file"
-flock -w 1 9 || true
+runtime_dir="${XDG_RUNTIME_DIR:-}"
+if [[ -n "$runtime_dir" && -d "$runtime_dir" ]]; then
+  exec 9>"$runtime_dir/codesjedi-accents-insert.lock"
+  flock -w 1 9 || true
+fi
+
+# Give Hyprland a moment to return keyboard focus to the app after the overlay closes.
+sleep 0.035
+
+# Delete the base letter that was typed when the hold started.
+if (( ! keep_base )); then
+  hyprctl dispatch 'hl.dsp.send_key_state({ key = "BackSpace", state = "down" })' 9>&- >/dev/null 2>&1 || true
+  sleep 0.025
+  hyprctl dispatch 'hl.dsp.send_key_state({ key = "BackSpace", state = "up" })' 9>&- >/dev/null 2>&1 || true
+  sleep 0.025
+fi
 
 # Preserve existing plain-text clipboard (up to 256 KB) if no image payload is held.
 prev_file=""
-types=$(timeout 0.12 wl-paste --list-types 2>/dev/null || true)
-if [[ -n "$types" ]] && \
-   grep -qxE 'text/plain(;charset=utf-8)?|UTF8_STRING' <<<"$types" && \
-   ! grep -q '^image/' <<<"$types"; then
-  tmp=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/omarchy-accents-clip.XXXXXX")
-  if timeout 0.12 wl-paste --no-newline --type 'text/plain;charset=utf-8' >"$tmp" 2>/dev/null || \
-     timeout 0.12 wl-paste --no-newline --type 'text/plain' >"$tmp" 2>/dev/null; then
-    size=$(stat -c%s "$tmp" 2>/dev/null || echo 0)
-    if (( size > 0 && size <= 262144 )); then
-      prev_file="$tmp"
+if [[ -n "$runtime_dir" && -d "$runtime_dir" ]]; then
+  types=$(timeout 0.12 wl-paste --list-types 2>/dev/null || true)
+  if [[ -n "$types" ]] && \
+     grep -qxE 'text/plain(;charset=utf-8)?|UTF8_STRING' <<<"$types" && \
+     ! grep -q '^image/' <<<"$types"; then
+    tmp=$(mktemp "$runtime_dir/codesjedi-accents-clip.XXXXXX")
+    if timeout 0.12 wl-paste --no-newline --type 'text/plain;charset=utf-8' >"$tmp" 2>/dev/null || \
+       timeout 0.12 wl-paste --no-newline --type 'text/plain' >"$tmp" 2>/dev/null; then
+      size=$(stat -c%s "$tmp" 2>/dev/null || echo 0)
+      if (( size > 0 && size <= 262144 )); then
+        prev_file="$tmp"
+      else
+        rm -f "$tmp"
+      fi
     else
       rm -f "$tmp"
     fi
-  else
-    rm -f "$tmp"
   fi
 fi
 

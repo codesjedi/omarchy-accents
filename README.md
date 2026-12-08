@@ -4,7 +4,7 @@ macOS-style **press-and-hold accent picker** for [Omarchy](https://omarchy.org/)
 
 ![Omarchy Accents preview](preview.png)
 
-Hold a vowel or supported key on a US keyboard for `300ms` to open a native Omarchy-themed pill overlay and pick an accented character — with **zero typing latency** for normal typing and full support across browsers, Electron apps, terminals, GTK, Qt, and XWayland.
+Hold a vowel or supported key on a US keyboard to open a native Omarchy-themed pill overlay and pick an accented character — with **zero typing latency**, **zero root privileges**, **no udev rules or daemons**, and full support across browsers, Electron apps, terminals, GTK, Qt, and XWayland.
 
 Ships with **Spanish & Guaraní** characters by default (`á ã é ẽ í ĩ ó õ ú ũ ü ý ỹ ñ g̃ ¿ ¡`) and is fully customizable for any language via `accents.json`.
 
@@ -27,39 +27,38 @@ Works with **Shift** and **Caps Lock** for uppercase too:
 
 ## Usage
 
-- **Hold** a configured key (~300ms) → opens the floating accent pill (without stealing window focus).
-- **Select** by pressing `1`–`9`, moving with `←` / `→` + `Enter` / `Space`, or clicking a pill.
-- **Cancel** with `Esc` or simply keep typing (your next key passes straight through).
-- **Shortcuts safe:** holding `Ctrl`, `Alt`, or `Super` always bypasses the picker, and Omarchy's `Shift + Caps Lock` Compose key keeps working normally.
+- **Hold** a configured key → opens the floating accent pill right before key auto-repeat starts.
+- **Select** by pressing `1`–`9` (works even while `Shift` is still held), moving with `←` / `→` / `Tab` + `Enter` / `Space`, or clicking a pill.
+- **Cancel** with `Esc`, clicking outside, or just keep typing (your next character is forwarded cleanly).
+- **Shortcuts safe:** holding `Ctrl`, `Alt`, `Super`, or `AltGr` never triggers the picker, and Omarchy's `Shift + Caps Lock` Compose key keeps working normally.
 
 ## Install
 
 ```bash
 omarchy plugin add https://github.com/codesjedi/omarchy-accents.git --enable
-~/.config/omarchy/plugins/codesjedi.accents/install.sh
 ```
 
-`install.sh` will:
-1. Compile the lightweight C `evdev`/`uinput` daemon (`daemon/omarchy-accentsd`, ~800 KB RAM, hotplug-aware for external keyboards).
-2. Install `/etc/udev/rules.d/70-omarchy-accents.rules` using `TAG+="uaccess"` so it works immediately in your current session (no logout or reboot required).
-3. Install and enable the `omarchy-accentsd.service` systemd user unit.
+Active immediately on enable — no restart, no logout, no root privileges, and no edits to your Hyprland config files.
 
-### Dependencies (already preinstalled on Omarchy)
-`gcc`, `pkgconf`, `libevdev`, `wl-clipboard`, `wtype`
+### External dependencies (preinstalled on Omarchy)
+- `wl-clipboard` (`wl-copy`, `wl-paste`)
+- `wtype` (fallback paste helper)
+- Hyprland Lua (`hyprctl`) & `omarchy-shell` (Quickshell)
 
-## Customize Characters or Hold Delay
+## Customize Characters, Timing, or Excluded Apps
 
-Edit `~/.config/omarchy/plugins/codesjedi.accents/accents.json` and reload live:
+Edit `~/.config/omarchy/plugins/codesjedi.accents/accents.json` (changes auto-reload live, or run `omarchy-shell codesjedi.accents reload`):
 
-```bash
-~/.config/omarchy/plugins/codesjedi.accents/accents-ctl.sh reload
-```
+- `holdMs`: hold delay in ms (automatically capped slightly below Hyprland's `input.repeat_delay` so auto-repeat never leaks into the app; raise `repeat_delay` in `~/.config/hypr/input.lua` if you want a longer hold).
+- `excludeClasses`: array of Lua window-class patterns where the picker should never trigger (e.g. games or VMs).
+- `keys`: map of single ASCII keys (including uppercase and `!` / `?`) to up to 9 UTF-8 strings (combining sequences like `g̃` are fully supported).
 
 ### Example: Full macOS-style Latin set
 ```json
 {
-  "holdMs": 300,
+  "holdMs": 220,
   "popupTimeoutMs": 6000,
+  "excludeClasses": [],
   "keys": {
     "a": ["á", "à", "â", "ä", "ã", "å"],
     "A": ["Á", "À", "Â", "Ä", "Ã", "Å"],
@@ -81,26 +80,27 @@ Edit `~/.config/omarchy/plugins/codesjedi.accents/accents.json` and reload live:
 }
 ```
 
-## Pause / Resume (e.g. for Gaming)
+## Pause / Resume
 
 ```bash
-~/.config/omarchy/plugins/codesjedi.accents/accents-ctl.sh toggle
-~/.config/omarchy/plugins/codesjedi.accents/accents-ctl.sh status
+omarchy-shell codesjedi.accents toggle
+omarchy-shell codesjedi.accents status
 ```
 
 ## Uninstall
 
 ```bash
-~/.config/omarchy/plugins/codesjedi.accents/uninstall.sh --remove-udev
 omarchy plugin remove codesjedi.accents
 ```
 
+Disabling or removing the plugin automatically unbinds all dynamic Hyprland listeners and leaves your configuration untouched.
+
 ## How It Works
 
-1. `omarchy-accentsd` grabs physical keyboards via `libevdev` and forwards events through a `uinput` virtual keyboard.
-2. When a configured key is pressed without `Ctrl`/`Alt`/`Super`, it emits the base character immediately (`DOWN` + `UP`, zero latency, no auto-repeat) and starts a `holdMs` timer.
-3. If held past `holdMs`, it opens the `codesjedi.accents` Quickshell `OverlayWindow` via `omarchy-shell` IPC with `WlrKeyboardFocus.None` so the focused app never loses focus.
-4. When a character is chosen, it emits `BackSpace` and inserts the UTF-8 character (including combining sequences like `g̃`) via `wl-copy --sensitive` + Omarchy's `o.universal_paste`, then restores your previous plain-text clipboard without polluting clipboard history.
+1. On startup (and after any Hyprland config reload), `Accents.qml` loads `hypr/accents.lua` into Hyprland via `hyprctl eval`.
+2. `hypr/accents.lua` registers non-consuming key listeners (`non_consuming = true`) for configured keys and tracks presses/releases via `hl.on("input.keyboard.key", ...)`. Normal typing passes through untouched with 0ms latency.
+3. If a configured key is held without `Ctrl`/`Alt`/`Super`/`AltGr` until the hold timer fires, Hyprland emits a `codesjedi-accents>>` event.
+4. `Accents.qml` opens a themed `OverlayWindow`, lets you pick a variant, closes, sends `BackSpace`, and inserts the chosen UTF-8 character via `wl-copy --sensitive` + Omarchy's `o.universal_paste` while preserving your prior plain-text clipboard and keeping clipboard history clean.
 
 ## License
 

@@ -1,6 +1,7 @@
 {
-  "holdMs": 300,
+  "holdMs": 220,
   "popupTimeoutMs": 6000,
+  "excludeClasses": [],
   "keys": {
     "a": ["á", "ã"],
     "A": ["Á", "Ã"],
