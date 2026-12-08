@@ -1,0 +1,4 @@
+daemon/omarchy-accentsd
+daemon/omarchy-accentsd.new
+*.o
+*.bak

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "codesjedi.accents",
+  "name": "Accents",
+  "version": "1.0.0",
+  "author": "codesjedi",
+  "repository": "https://github.com/codesjedi/omarchy-accents",
+  "description": "macOS-style press-and-hold accent selector for Omarchy (Spanish & Guaraní default, fully customizable)",
+  "kinds": [
+    "panel"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "panel": "Accents.qml"
+  }
+}
