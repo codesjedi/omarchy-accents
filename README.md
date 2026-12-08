@@ -2,6 +2,8 @@
 
 macOS-style **press-and-hold accent picker** for [Omarchy](https://omarchy.org/) (Hyprland + Quickshell).
 
+![Omarchy Accents preview](preview.png)
+
 Hold a vowel or supported key on a US keyboard for `300ms` to open a native Omarchy-themed pill overlay and pick an accented character — with **zero typing latency** for normal typing and full support across browsers, Electron apps, terminals, GTK, Qt, and XWayland.
 
 Ships with **Spanish & Guaraní** characters by default (`á ã é ẽ í ĩ ó õ ú ũ ü ý ỹ ñ g̃ ¿ ¡`) and is fully customizable for any language via `accents.json`.
